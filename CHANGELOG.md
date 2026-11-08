@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `actions/bundle` (and so both bundling passes of `windows.yml`): the bundler's tools — NSIS and its plugins, which the
+  bundler fetches from github.com without authentication — are kept in the Actions cache, keyed by the bundler version.
+  A release no longer fetches them twice, and no longer stops when those unauthenticated requests time out.
+
 ### Added
 
 - `macos-signed.yml`: a reusable workflow that hands a macOS bundle to the organization's signing Mac and waits for it — the

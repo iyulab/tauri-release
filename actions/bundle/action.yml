@@ -38,6 +38,13 @@ outputs:
 runs:
   using: composite
   steps:
+    # The bundler's tools (NSIS and its plugins) are fetched from github.com without authentication on every pass —
+    # twice a release — and a release stops whenever those requests are slow or refused. They are fixed for a bundler
+    # version, so they come from the Actions cache (an authenticated service) once one pass has fetched them.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~\AppData\Local\tauri
+        key: tauri-bundler-tools-${{ runner.os }}-${{ inputs.tauri-cli }}
     - id: bundle
       shell: pwsh
       working-directory: ${{ inputs.app-dir }}
