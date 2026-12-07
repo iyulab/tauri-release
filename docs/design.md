@@ -94,7 +94,7 @@ Everything a caller differs in arrives as an input; nothing defaults to a caller
 ## macOS
 
 Status: `.github/workflows/macos.yml` built with `actions/macos-image` (staple, disk image, update archive) and
-`actions/macos-verify`, self-tested on an ad hoc bundle; the signing and notarizing stages and the updater stage not yet. The same rule as on Windows: the job that holds a signing credential
+`actions/macos-verify`, self-tested on an ad hoc bundle; the signing and notarizing stages not yet here (`macos-signed.yml` hands them to the signing Mac); the updater stage is `macos-updater.yml`, a workflow of its own so that callers without an updater key grant nothing more. The same rule as on Windows: the job that holds a signing credential
 runs nothing of the app.
 
 ### Stages and where the credential is
@@ -155,7 +155,7 @@ are empty and the stages are skipped.
 | Bundle | the bundle archive artifact; entitlements per file inside the bundle (paths relative to the bundle) |
 | Signing | the team ID the signature must name; nothing else — the identity and keys are the signing layer's |
 | Image | volume name; image file name and a version-free alias |
-| Updater | as on Windows; the manifest's platform key (`darwin-aarch64`). An app released on both platforms passes the Windows call's `latest.json` in, and the macOS call adds its platform to it |
+| Updater | as on Windows; the manifest's platform key (`darwin-aarch64`). The platform is added to the `latest.json` already on the draft, whichever tool made it |
 
 ### Open
 

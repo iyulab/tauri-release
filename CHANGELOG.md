@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `macos-updater.yml`: a reusable workflow for apps on tauri-plugin-updater. After the signed macOS files are on the draft,
+  it signs the update archive with the app's updater key, adds `darwin-aarch64` to the draft's `latest.json` — whichever
+  tool made it — checks every platform the file names with the app's public key, and attaches both. `actions/updater`
+  takes `platform` and `base`.
 - `macos-signed.yml`: a reusable workflow that hands a macOS bundle to the organization's signing Mac and waits for it — the
   caller builds the bundle without a credential, this starts the signing workflow (a private repository's, started with a
   short-lived GitHub App token) that signs, notarizes, packages, checks and attaches the files to the draft release. One
