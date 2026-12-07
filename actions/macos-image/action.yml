@@ -2,7 +2,7 @@ name: macOS disk image and update archive
 description: >-
   Packages a macOS app bundle for release without signing anything: staples its notarization ticket
   when asked, then makes the compressed disk image a person opens (the bundle and a link to
-  Applications, with hdiutil — no Finder automation) and the update archive (`<App>.app.tar.gz`, the
+  Applications, side by side in a small window, with hdiutil — no Finder automation) and the update archive (`<App>.app.tar.gz`, the
   same bundle with its symbolic links and modes). Both carry whatever signature the bundle has.
 
 inputs:
