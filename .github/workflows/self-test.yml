@@ -212,6 +212,19 @@ jobs:
           image: ${{ steps.image.outputs.image }}
           archive: ${{ steps.image.outputs.archive }}
 
+      - name: The image says how Finder opens it
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          mount="$RUNNER_TEMP/layout"
+          mkdir -p "$mount"
+          hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$mount" "$IMAGE"
+          trap 'hdiutil detach -quiet "$mount"' EXIT
+          file "$mount/.DS_Store" | grep -q 'Apple Desktop Services Store'
+          # The same names give the same file.
+          python3 actions/macos-image/layout.py "$RUNNER_TEMP" Fixture.app
+          cmp "$RUNNER_TEMP/.DS_Store" "$mount/.DS_Store"
+
       - name: A changed bundle and an unmet team are refused
         env:
           IMAGE: ${{ steps.image.outputs.image }}

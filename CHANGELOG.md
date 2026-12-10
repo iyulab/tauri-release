@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `actions/macos-image`: the disk image opens in a small window without a toolbar or sidebar, with large icons, the app on
+  the left and Applications on the right. Without a layout, Finder put the two in name order, so for most apps the drag
+  ran from right to left. The layout is written as a file before the image is made: no Finder automation, and the same
+  input still gives the same content.
 - `macos-signed.yml`: a reusable workflow that hands a macOS bundle to the organization's signing Mac and waits for it — the
   caller builds the bundle without a credential, this starts the signing workflow (a private repository's, started with a
   short-lived GitHub App token) that signs, notarizes, packages, checks and attaches the files to the draft release. One
