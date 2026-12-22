@@ -1,0 +1,241 @@
+name: macOS updater signature and latest.json (reusable)
+
+# For an app that updates through tauri-plugin-updater, after its signed macOS files are on the draft release
+# (macos-signed.yml): signs the update archive with the app's updater key and adds the platform to the draft's
+# latest.json. An app that finds its update archive by name and trusts the signing team does not need this.
+#
+#   fetch: the update archive, the draft's latest.json and every file that names (no key)
+#   → sign: the updater signature over the archive as it is, bound to the version, and latest.json with the platform
+#     added — what it says of other platforms stays (the updater key, in this job only, with no other permission)
+#   → verify: every platform of latest.json, with the public key, as the installed apps will (no secret)
+#   → attach: the signature and latest.json to the draft, when the draft still holds what was fetched
+#
+# latest.json is taken from the draft, so whatever made the Windows side of it — windows.yml or another tool — is
+# added to; a draft without one gets a new one. Run one platform at a time: call this after the jobs that write the
+# draft's latest.json.
+#
+#   jobs:
+#     macos-updater:
+#       needs: [release, macos-sign]
+#       uses: iyulab/tauri-release/.github/workflows/macos-updater.yml@<sha>
+#       permissions:
+#         contents: write                # a draft's files are readable only with it
+#       secrets:
+#         updater-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+#         updater-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+#       with:
+#         version: 1.2.3
+#         updater-pubkey: <plugins.updater.pubkey>
+#         tauri-cli: '@tauri-apps/cli@2.12.1'
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version the release carries — the updater signature is bound to it.
+        required: true
+        type: string
+      tag:
+        description: The draft's tag; empty for `v<version>`.
+        required: false
+        type: string
+        default: ''
+      archive:
+        description: The update archive's asset name on the draft; empty for its one `.app.tar.gz`.
+        required: false
+        type: string
+        default: ''
+      platform:
+        description: latest.json's key for it.
+        required: false
+        type: string
+        default: darwin-aarch64
+      updater-pubkey:
+        description: The public key the app carries (plugins.updater.pubkey).
+        required: true
+        type: string
+      updater-environment:
+        description: The calling repository's environment that holds the updater key, when it is an environment secret; empty for a repository secret.
+        required: false
+        type: string
+        default: ''
+      tauri-cli:
+        description: The Tauri CLI as an npm spec, e.g. @tauri-apps/cli@2.12.1 — it makes the updater signature.
+        required: true
+        type: string
+      node-version:
+        description: Node.js version.
+        required: false
+        type: string
+        default: '24'
+    secrets:
+      updater-key:
+        description: The updater private key (what tauri signer generate wrote). Only the sign job sees it.
+        required: true
+      updater-key-password:
+        description: The updater key's password, if it has one.
+        required: false
+
+permissions: {}
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write                  # reading a draft release takes it; nothing is written here
+    outputs:
+      tag: ${{ steps.fetch.outputs.tag }}
+      archive: ${{ steps.fetch.outputs.archive }}
+      download: ${{ steps.fetch.outputs.download }}
+      base: ${{ steps.fetch.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .tauri-release
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - id: fetch
+        name: The update archive, latest.json and the files it names
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          TAG: ${{ inputs.tag }}
+          ARCHIVE: ${{ inputs.archive }}
+        run: |
+          set -euo pipefail
+          tag="${TAG:-v$VERSION}"
+          release() { gh release "$1" "$tag" --repo "$GITHUB_REPOSITORY" "${@:2}"; }
+          [ "$(release view --json isDraft --jq .isDraft)" = true ] || { echo "$tag is not a draft: what people already download is not changed" >&2; exit 1; }
+          assets="$(release view --json assets --jq '.assets[].name')"
+          if [ -z "$ARCHIVE" ]; then
+            ARCHIVE="$(grep '\.app\.tar\.gz$' <<< "$assets" || true)"
+            [ -n "$ARCHIVE" ] && [ "$(wc -l <<< "$ARCHIVE")" -eq 1 ] || { echo "the draft must hold one .app.tar.gz, or name it with archive: '$ARCHIVE'" >&2; exit 1; }
+          fi
+          download="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/"
+          mkdir assets
+          release download --dir assets --pattern "$ARCHIVE"
+          base=''
+          if grep -qx 'latest.json' <<< "$assets"; then
+            release download --dir . --pattern latest.json
+            base="$(sha256sum latest.json | cut -d' ' -f1)"
+            mv latest.json assets/base-latest.json
+            names="$(node .tauri-release/actions/updater/updater.mjs assets --manifest assets/base-latest.json --download "$download")"
+            while IFS= read -r name; do
+              [ -z "$name" ] || [ -e "assets/$name" ] || release download --dir assets --pattern "$name"
+            done <<< "$names"
+          fi
+          { echo "tag=$tag"; echo "archive=$ARCHIVE"; echo "download=$download"; echo "base=$base"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tauri-release-macos-updater-in
+          path: assets
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: fetch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # An environment secret passed by name resolves only in a job of that environment (empty: none).
+    environment: ${{ inputs.updater-environment }}
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .tauri-release
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-release-macos-updater-in
+          path: assets
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - uses: ./.tauri-release/actions/updater
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.updater-key }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.updater-key-password }}
+        with:
+          mode: sign
+          installer: assets/${{ needs.fetch.outputs.archive }}
+          version: ${{ inputs.version }}
+          url: ${{ needs.fetch.outputs.download }}${{ needs.fetch.outputs.archive }}
+          platform: ${{ inputs.platform }}
+          base: ${{ needs.fetch.outputs.base != '' && 'assets/base-latest.json' || '' }}
+          tauri-cli: ${{ inputs.tauri-cli }}
+          out-dir: ${{ runner.temp }}/updater
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tauri-release-macos-updater-out
+          path: ${{ runner.temp }}/updater
+          if-no-files-found: error
+          retention-days: 1
+
+  verify:
+    needs: [fetch, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .tauri-release
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-release-macos-updater-in
+          path: assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-release-macos-updater-out
+          path: updater
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - name: Every platform of latest.json, as the installed apps will check it
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBKEY: ${{ inputs.updater-pubkey }}
+          PLATFORM: ${{ inputs.platform }}
+          DOWNLOAD: ${{ needs.fetch.outputs.download }}
+        run: >-
+          node .tauri-release/actions/updater/updater.mjs verify-release --manifest updater/latest.json --assets assets
+          --download "$DOWNLOAD" --pubkey "$PUBKEY" --version "$VERSION" --platform "$PLATFORM"
+
+  attach:
+    needs: [fetch, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-release-macos-updater-out
+          path: updater
+      - name: Add the signature and latest.json to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.fetch.outputs.tag }}
+          BASE: ${{ needs.fetch.outputs.base }}
+        run: |
+          set -euo pipefail
+          release() { gh release "$1" "$TAG" --repo "$GITHUB_REPOSITORY" "${@:2}"; }
+          [ "$(release view --json isDraft --jq .isDraft)" = true ] || { echo "$TAG was published meanwhile" >&2; exit 1; }
+          now=''
+          if release view --json assets --jq '.assets[].name' | grep -qx 'latest.json'; then
+            release download --dir now --pattern latest.json
+            now="$(sha256sum now/latest.json | cut -d' ' -f1)"
+          fi
+          # Another job wrote it since: replacing it would drop what that job added.
+          [ "$now" = "$BASE" ] || { echo "the draft's latest.json changed while this ran — run this workflow again" >&2; exit 1; }
+          release upload updater/* --clobber

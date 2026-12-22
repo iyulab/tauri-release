@@ -9,13 +9,26 @@ name: Self-test
 on:
   push:
     branches: [main]
-    paths: ['actions/**', 'tests/fixture/**', '.github/workflows/self-test.yml', '.github/workflows/macos.yml']
+    paths: ['actions/**', 'tests/**', '.github/workflows/self-test.yml', '.github/workflows/macos.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # latest.json for more than one platform (macos-updater.yml's scripts).
+  updater:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: node --test tests/updater.test.mjs
+
   two-pass:
     runs-on: windows-latest        # NSIS bundling and Authenticode run on Windows
     timeout-minutes: 45

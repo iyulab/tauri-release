@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `macos-updater.yml`: a reusable workflow for apps on tauri-plugin-updater. After the signed macOS files are on the draft,
+  it signs the update archive with the app's updater key, adds `darwin-aarch64` to the draft's `latest.json` — whichever
+  tool made it — checks every platform the file names with the app's public key, and attaches both. `actions/updater`
+  takes `platform` and `base`.
 - `actions/macos-image`: the disk image opens in a small window without a toolbar or sidebar, with large icons, the app on
   the left and Applications on the right. Without a layout, Finder put the two in name order, so for most apps the drag
   ran from right to left. The layout is written as a file before the image is made: no Finder automation, and the same

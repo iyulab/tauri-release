@@ -36,6 +36,9 @@ distribution. It is made of two actions:
   its signature holds; with a team ID, both are a notarized, stapled Developer ID signature of that
   team that Gatekeeper accepts.
 
+`.github/workflows/macos-updater.yml` is for an app that updates through tauri-plugin-updater: after its signed macOS
+files are on the draft release, it makes the updater signature and adds the platform to the draft's `latest.json`.
+
 `.github/workflows/self-test.yml` runs both on a Tauri app with nothing in it, with a certificate
 made for the test standing in for code-sign. Signing itself stays in code-sign; this repository only
 calls it.
