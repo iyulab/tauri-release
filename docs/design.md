@@ -111,7 +111,8 @@ sign-bundle      macOS signing   re-sign every Mach-O file inside the bundle, de
                                  `allow-jit`); then the bundle itself, which seals what is inside
 notarize-bundle  notary key      submit the signed bundle and wait for the verdict
 package          no credential   staple the bundle; make the compressed disk image (the bundle and
-                                 a link to Applications, with `hdiutil` — no Finder automation);
+                                 a link to Applications, with `hdiutil` — no Finder automation; how
+                                 Finder shows the two is a `.DS_Store` written beforehand);
                                  make the update archive (`<app>.app.tar.gz`) from the stapled bundle
 sign-image       macOS signing   sign the disk image
 notarize-image   notary key      submit the disk image and wait

@@ -37,12 +37,13 @@ if [ "$staple" = true ]; then
   xcrun stapler staple "$bundle"
 fi
 
-# The image: a folder holding the bundle and a link to Applications, made with hdiutil alone — no
-# Finder, so it runs unattended and the same input gives the same content.
+# The image: a folder holding the bundle, a link to Applications and how Finder shows the two (layout.py),
+# made with hdiutil alone — no Finder, so it runs unattended and the same input gives the same content.
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 ditto "$bundle" "$staging/$name"
 ln -s /Applications "$staging/Applications"
+python3 "$(dirname "${BASH_SOURCE[0]}")/layout.py" "$staging" "$name"
 hdiutil create -quiet -volname "$volume" -srcfolder "$staging" -fs HFS+ -format UDZO \
   -imagekey zlib-level=9 -ov "$out/$image"
 
